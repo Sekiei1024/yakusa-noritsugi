@@ -6,17 +6,25 @@
   <title>帰りのバス</title>
   <style>
     body { margin: 0; font-family: system-ui, sans-serif; background: #f4f6f8; color: #1a1a1a;
-           display: flex; min-height: 100vh; align-items: center; justify-content: center; text-align: center; }
+           display: flex; flex-direction: column; min-height: 100vh; align-items: center; justify-content: center; text-align: center; }
     main { padding: 24px; }
     h1 { font-size: 1.1rem; font-weight: normal; color: #555; margin: 0 0 8px; }
     .bus { font-size: 4.5rem; font-weight: bold; margin: 0; }
     .train { font-size: 1.2rem; margin: 8px 0 32px; }
     .next { font-size: 1.1rem; color: #555; }
     .message { font-size: 1.4rem; }
+    #baito { padding: 0 24px 24px; }
+    #baito h2 { font-size: 1.1rem; font-weight: normal; color: #555; margin: 0 0 8px; }
+    .baito-main { font-size: 2.2rem; font-weight: bold; margin: 0; }
+    .baito-sub { font-size: 1.1rem; margin: 6px 0 0; }
+    .late { color: #c62828; font-weight: bold; }
+    #baito input { font-size: 1rem; padding: 8px; width: 100%; box-sizing: border-box; margin: 8px 0; }
+    #baito button { font-size: 1rem; padding: 8px 20px; }
   </style>
 </head>
 <body>
   <main id="app" aria-live="polite"></main>
+  <section id="baito" aria-live="polite"></section>
   <script type="module" src="app.js"></script>
 </body>
 </html>
