@@ -7,11 +7,6 @@ export function toMinutes(hhmm) {
   return h * 60 + m;
 }
 
-// date は "YYYY-MM-DD"。文字列のまま比較できる
-export function findPeriod(periods, date) {
-  return periods.find(p => p.from <= date && date <= p.to) ?? null;
-}
-
 export function recommend(busTimes, trainTimes, nowMinutes) {
   const trains = trainTimes.map(toMinutes).sort((a, b) => a - b);
   return busTimes

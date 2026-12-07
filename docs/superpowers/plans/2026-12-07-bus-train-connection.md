@@ -10,6 +10,18 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-07-bus-train-connection-design.md`
 
+## 変更（PDF確認後・土日対応、以下のタスク本文より優先）
+
+- バスは期間ごとではなく「日付 → A/B/C/休」の運行日程＋A・B・C の3ダイヤ。`findPeriod` とそのテストは削除する
+- Task 2 の Produces を置き換え：
+  - `busCalendar: Record<"YYYY-MM-DD", "A"|"B"|"C"|"休">`（令和8年度 4/1〜3/31 の全日）
+  - `busDiagrams: { A: string[], B: string[], C: string[] }`（愛知工業大学 → 八草駅）
+  - `trainTimes: string[]`（八草駅 高蔵寺方面。公式の駅時刻表は平日・土休日で同じ1枚なので1つだけ。祝日一覧も不要）
+  - テスト：busCalendar が 2026-04-01〜2027-03-31 の全日を持つこと、値が A/B/C/休 のみ、ダイヤと電車の時刻が HH:MM 昇順
+- Task 3：`buildView(now, data = { busCalendar, busDiagrams, trainTimes })`
+  - 文言：「休」→ `今日はバスの運行がありません`、日程に無い日 → `今日のバス時刻表がありません`、候補なし → `今日のおすすめバスはもうありません`（土日用の文言は削除）
+  - テスト：平日A／土曜B／休／日程外／候補なし／最後の1本で next が null
+
 ## Global Constraints
 
 - バス乗車時間 5分、バス到着からホームまで 3分、待ち時間 0〜5分を「おすすめ」とする

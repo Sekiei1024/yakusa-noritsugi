@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toMinutes, recommend, findPeriod } from './logic.js';
+import { toMinutes, recommend } from './logic.js';
 
 test('toMinutes', () => { assert.equal(toMinutes('15:20'), 920); assert.equal(toMinutes('07:05'), 425); });
 
@@ -29,14 +29,3 @@ test('recommend: 複数をバス時刻順に返す', () => {
   assert.deepEqual(r.map(x => x.bus), ['15:20', '15:50']);
 });
 
-const periods = [
-  { name: '通常期', from: '2026-04-01', to: '2026-07-19', times: [] },
-  { name: '夏休み', from: '2026-07-20', to: '2026-08-31', times: [] },
-];
-test('findPeriod: 期間の両端を含む', () => {
-  assert.equal(findPeriod(periods, '2026-07-19').name, '通常期');
-  assert.equal(findPeriod(periods, '2026-07-20').name, '夏休み');
-});
-test('findPeriod: どの期間にも入らない日は null', () => {
-  assert.equal(findPeriod(periods, '2026-09-01'), null);
-});
