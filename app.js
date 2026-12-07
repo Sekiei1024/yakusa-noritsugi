@@ -3,6 +3,9 @@ import { buildBaitoView } from './baito.js';
 import { fetchShift } from './calendar.js';
 import { owariasahiToObata, obataToOwariasahi, meitetsuDayType } from './meitetsu-data.js';
 
+// 古い読み込み結果で新しい表示を上書きしない
+let baitoGen = 0;
+
 function renderBus(now) {
   const v = buildView(now);
   const app = document.getElementById('app');
@@ -18,6 +21,7 @@ function renderBus(now) {
 }
 
 async function renderBaito(now) {
+  const gen = ++baitoGen;
   const el = document.getElementById('baito');
   const url = localStorage.getItem('calendarUrl');
   if (!url) {
@@ -40,8 +44,9 @@ async function renderBaito(now) {
 
   let shift;
   try {
-    shift = await fetchShift(url);
+    shift = await fetchShift(url, fetch, now);
   } catch {
+    if (gen !== baitoGen) return;
     el.innerHTML = `
       <h2>バイト</h2>
       <p class="message">カレンダーを読み込めませんでした</p>
@@ -52,6 +57,7 @@ async function renderBaito(now) {
     });
     return;
   }
+  if (gen !== baitoGen) return;
 
   if (!shift) {
     el.innerHTML = '';
