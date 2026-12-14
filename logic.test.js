@@ -19,7 +19,7 @@ test('recommend: 今ちょうど発車するバスは含める', () => {
   assert.equal(recommend(['15:20'], ['15:31'], toMinutes('15:21')).length, 0);
 });
 test('recommend: ホーム着より前の電車は使わず、次の電車で判定する', () => {
-  assert.deepEqual(recommend(['15:20'], ['15:27', '15:40'], 0), []); // 15:27は乗れない、15:40は待ち12分
+  assert.deepEqual(recommend(['15:20'], ['15:26', '15:40'], 0), []); // 15:26は乗れない、15:40は待ち12分
 });
 test('recommend: 最終電車の後に着くバスは候補にならない', () => {
   assert.deepEqual(recommend(['23:50'], ['23:00'], 0), []);
@@ -27,5 +27,14 @@ test('recommend: 最終電車の後に着くバスは候補にならない', () 
 test('recommend: 複数をバス時刻順に返す', () => {
   const r = recommend(['15:50', '15:20'], ['15:31', '16:01'], 0);
   assert.deepEqual(r.map(x => x.bus), ['15:20', '15:50']);
+});
+test('recommend: 走れば間に合う: 7分後の電車は run 付き', () => {
+  assert.deepEqual(recommend(['15:10'], ['15:17'], 0), [{ bus: '15:10', train: '15:17', wait: 0, run: true }]);
+});
+test('recommend: 6分後の電車には乗れない', () => {
+  assert.deepEqual(recommend(['15:10'], ['15:16', '15:30'], 0), []);
+});
+test('recommend: 8分後なら通常の待ち0分', () => {
+  assert.deepEqual(recommend(['15:10'], ['15:18'], 0), [{ bus: '15:10', train: '15:18', wait: 0 }]);
 });
 

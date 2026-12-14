@@ -16,7 +16,7 @@ function renderBus(now) {
   app.innerHTML = `
     <h1>次のおすすめバス</h1>
     <p class="bus">${v.main.bus} 発</p>
-    <p class="train">→ 八草 ${v.main.train}発の電車（待ち${v.main.wait}分）</p>
+    <p class="train">→ 八草 ${v.main.train}発の電車${v.main.run ? '（走れば間に合う！）' : `（待ち${v.main.wait}分）`}</p>
     ${v.next ? `<p class="next">その次：${v.next.bus} 発</p>` : ''}`;
 }
 
@@ -90,7 +90,10 @@ function render() {
   const now = new Date();
   // カレンダーが読めなくてもバスの欄は出す
   renderBus(now);
-  renderBaito(now);
+  renderBaito(now).catch(() => {
+    document.getElementById('baito').innerHTML =
+      '<h2>バイト</h2><p class="message">バイトの欄を表示できませんでした</p>';
+  });
 }
 
 render();

@@ -8,7 +8,8 @@ const minutesOf = (d) => d.getHours() * 60 + d.getMinutes();
 
 export function outbound(trains, startMin, nowMin) {
   const deadline = startMin - WALK_MIN - EARLY_MIN;
-  const best = trains.filter(t => toMinutes(t.arr) <= deadline).at(-1);
+  const ok = trains.filter(t => toMinutes(t.arr) <= deadline);
+  const best = ok[ok.length - 1];
   if (best && toMinutes(best.dep) >= nowMin) return { ...best, late: false };
   const next = trains.find(t => toMinutes(t.dep) >= nowMin);
   return next ? { ...next, late: toMinutes(next.arr) > deadline } : null;

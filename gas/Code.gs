@@ -8,7 +8,11 @@
 function doGet() {
   const tz = 'Asia/Tokyo';
   const fmt = "yyyy-MM-dd'T'HH:mm:ssXXX";
-  const events = CalendarApp.getDefaultCalendar().getEventsForDay(new Date());
+  // プロジェクトのタイムゾーン設定に関係なく、日本時間の今日を使う
+  const day = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  const from = new Date(day + 'T00:00:00+09:00');
+  const to = new Date(from.getTime() + 24 * 60 * 60 * 1000);
+  const events = CalendarApp.getDefaultCalendar().getEvents(from, to);
   const shifts = events
     .filter((e) => e.getTitle() === 'バイト' && !e.isAllDayEvent())
     .sort((a, b) => a.getStartTime().getTime() - b.getStartTime().getTime())
