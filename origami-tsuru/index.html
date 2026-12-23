@@ -678,12 +678,26 @@ function buildOrigami(THREE) {
   const bodyF = f => !f.tags.includes('neck') && !f.tags.includes('tail');
   const width = y => y > yw ? -y : (y + S2) * nt; // 体の半分の幅
   const PUFF = 0.15, PUFFh = 0.05, PUFFl = 0.022, WING = 90;
-  const bulge = y => y > yw ? PUFF * y / yw : y > yh ? PUFFh + (PUFF - PUFFh) * (y - yh) / (yw - yh)
-    : PUFFl + (PUFFh - PUFFl) * clamp((y - yP + 0.05) / (yh - yP + 0.05), 0, 1);
-  function bodyMap(q, m, sg, tau, panel) { // m: 右がわ 1 / 左がわ -1、 // panel: 外がわの面 / そうでなければ 内がわの面（首・しっぽの背へつながる）
+  // 手順14の仕上げ（e: 0→1）で変える量。羽の角度・背中のつぶし具合・頭の開き具合は ここで調整する
+  const FIN = { wingUp: 28, puff: 0.195, puffH: 0.085, headOpen: 32, tail: 7 };
+  const mix = (a, b, e) => a + (b - a) * e;
+  const bulge = (y, e) => {
+    const top = mix(PUFF, FIN.puff, e), mid = mix(PUFFh, FIN.puffH, e);
+    return y > yw ? top * y / yw : y > yh ? mid + (top - mid) * (y - yh) / (yw - yh)
+      : PUFFl + (mid - PUFFl) * clamp((y - yP + 0.05) / (yh - yP + 0.05), 0, 1);
+  };
+  // 高さ：背中をつぶすと、ふくらんだ分だけ低くなる
+  const midScale = 1 - Math.sqrt(1 - ((FIN.puff - FIN.puffH) / (yw - yh)) ** 2);
+  function heightOf(y, tau, e) {
+    if (y <= yh) return y;
+    const k = 1 - midScale * e;
+    if (y <= yw) return yh + (y - yh) * k;
+    return yh + (yw - yh) * k + (y - yw) * Math.sqrt(1 - (mix(PUFF, FIN.puff, e) * tau / yw) ** 2);
+  }
+  function bodyMap(q, m, sg, tau, panel, e) { // m: 右がわ 1 / 左がわ -1、 // panel: 外がわの面 / そうでなければ 内がわの面（首・しっぽの背へつながる）
     const x = Math.abs(q.x), y = q.y;
-    const w = Math.max(1e-9, width(y)), b = Math.min(bulge(y) * tau, 0.95 * w);
-    const y2 = y > yw ? yw + (y - yw) * Math.sqrt(1 - (PUFF * tau / yw) ** 2) : y;
+    const w = Math.max(1e-9, width(y)), b = Math.min(bulge(y, e) * tau, 0.95 * w);
+    const y2 = heightOf(y, tau, e);
     const u = Math.min(1, x / w);
     const inner = v3(w - (w - x) * Math.sqrt(1 - (b / w) ** 2), y2, sg * b * u);
     const outer = v3(x, y2, sg * b);
@@ -693,31 +707,43 @@ function buildOrigami(THREE) {
     r.x *= m;
     return r;
   }
-  function formPath(f, q, t) {
+  // 頭と首の、手前の紙と奥の紙の間をあける（背の折り目はつながったまま、下がわが開く）
+  function openHead(q, sg, isHead, e) {
+    const om = FIN.headOpen * DEG * e, r = q.clone().sub(Qh);
+    const dH = Math.abs(side(headL, q));
+    let ax = neckE, gx = neckG, w = 1;
+    if (isHead && dH > 1e-6) {
+      ax = v3(cos(headA * DEG), sin(headA * DEG));
+      gx = v3(sin(headA * DEG), -cos(headA * DEG));
+    } else if (!isHead) { const dL = Math.abs(side(neckL, q)); w = dL / (dL + dH); }
+    const b = r.dot(gx);
+    return q.clone().lerp(Qh.clone().addScaledVector(ax, r.dot(ax)).addScaledVector(gx, b * cos(om)).add(v3(0, 0, sg * b * sin(om))), w);
+  }
+  function formPath(f, q, t, e = 0) {
     const sg = f.layer0 > 0 ? 1 : -1, m = f.c0.x > 0 ? 1 : -1, T = f.tags;
     const neck = T.includes('neck'), tail = T.includes('tail');
     if (neck || tail) {
-      if (Math.abs(side(neck ? neckL : tailL, q)) < 1e-6) return bodyMap(q, m, sg, t, T.includes('flap') || T.includes('skite'));
-      const root = bodyMap(P, m, sg, t, false);
-      const a = (neck ? -4 : -6) * DEG * t, r = q.clone().sub(P);
-      return v3(root.x + r.x * cos(a) - r.y * sin(a), root.y + r.x * sin(a) + r.y * cos(a), q.z);
+      if (Math.abs(side(neck ? neckL : tailL, q)) < 1e-6) return bodyMap(q, m, sg, t, T.includes('flap') || T.includes('skite'), e);
+      const root = bodyMap(P, m, sg, t, false, e);
+      const a = (neck ? -4 : -6 + FIN.tail * e) * DEG * t, r = (neck && e > 0 ? openHead(q, sg, T.includes('head'), e) : q).clone().sub(P);
+      return v3(root.x + r.x * cos(a) - r.y * sin(a), root.y + r.x * sin(a) + r.y * cos(a), r.z);
     }
     const wing = T.includes('petal') && f.c0.y > yw;
     if (wing) {
-      const a = WING * DEG * t, l = q.y - yw;
-      return v3(q.x, yw + l * cos(a), sg * (PUFF * t + l * sin(a)));
+      const a = (WING - FIN.wingUp * e) * DEG * t, l = q.y - yw;
+      return v3(q.x, heightOf(yw, t, e) + l * cos(a), sg * (mix(PUFF, FIN.puff, e) * t + l * sin(a)));
     }
     const panel = T.includes('flap') || T.includes('skite') || T.includes('petal') || [0, 3, 4, 7].includes(f.sector);
-    return bodyMap(q, m, sg, t, panel);
+    return bodyMap(q, m, sg, t, panel, e);
   }
   phase([{ cut: wLine, sel: bodyF }, { cut: hLine, sel: bodyF },
     { cut: through(v3(0, yh), Pn), sel: (f, i) => bodyF(f) && i.c.x > 0 && i.c.y < yh, hidden: true },
     { cut: through(v3(0, yh), v3(-Pn.x, Pn.y)), sel: (f, i) => bodyF(f) && i.c.x < 0 && i.c.y < yh, hidden: true }],
-    { free: true, duration: 2.4, label: 'ひろげる', path: formPath });
+    { free: true, duration: 2.4, label: 'ひろげる', path: (f, q, t) => formPath(f, q, t) });
 
-  // 14. できあがり（形は そのまま）
+  // 14. できあがり：羽を少し上げ、背中をつぶして広げ、頭の紙の間をあける
   beginStep('できあがり！');
-  phase([], { free: true, thin0: 0.35, kind: 'static', duration: 0.6, path: (f, q) => formPath(f, q, 1) });
+  phase([], { free: true, thin0: 0.35, duration: 2, path: (f, q, t) => formPath(f, q, 1, t) });
 
   // ---------- 動きの途中の、面の頂点の場所 ----------
   function facePoints(fr, t) {
