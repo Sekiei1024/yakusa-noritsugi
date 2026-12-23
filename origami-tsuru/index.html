@@ -343,10 +343,11 @@ function buildOrigami(THREE) {
     const guides = [];
     for (const op of ops) {
       if (op.unfold) { applyUnfold(op.unfold); continue; }
-      if (op.turnover) { applyTurnover(); continue; }
+      if (op.turnover) { applyTurnover(op.x); continue; }
       if (op.reverse) { applyReverse(op.reverse, guides); continue; }
       applyFold(op, guides);
     }
+    if (opt.setLayers) faces.forEach(f => { const v = opt.setLayers(f); if (v != null) f.layer = v; });
     let R0, R1;
     R0 = flatRenders(faces, f => f.M0, f => f.layer0);
     if (opt.keepDepth) {
@@ -430,10 +431,10 @@ function buildOrigami(THREE) {
       f.tags = f.tags.filter(t => t !== tag);
     });
   }
-  function applyTurnover() {
+  function applyTurnover(ax) {
     let x0 = 1e9, x1 = -1e9;
     faces.forEach(f => worldPts(f).forEach(p => { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); }));
-    const line = { p: new V3((x0 + x1) / 2, 0, 0), d: new V3(0, 1, 0) };
+    const line = { p: new V3(ax != null ? ax : (x0 + x1) / 2, 0, 0), d: new V3(0, 1, 0) };
     moveFaces(faces, line, -Math.PI); // 右がわが手前に来るように回す
     faces.forEach(f => {
       f.layer = -f.layer;
@@ -521,123 +522,114 @@ function buildOrigami(THREE) {
   }
 
   // ---------- 便利な選び方 ----------
-  const yh = -S2 + 1; // 4・5 の折り線がそろう高さ
+  const yh = -S2 + 1; // 6・7 の折り線がそろう高さ
   const B = [0, -S2]; // いちばん下の角
-  const G = { F: [5, 6], K: [1, 2], Sa: [7, 4], Sb: [0, 3] };
+  // 正方基本形にしたとき、紙の8つの三角形が どの重なりに来るか
+  //   F = いちばん手前、Sa = その うしろ、Sb = さらに うしろ、K = いちばん奥
+  const G = { F: [3, 4], K: [0, 7], Sa: [2, 5], Sb: [1, 6] };
   const inG = (names, f) => names.some(n => G[n].includes(sectorOf(f)));
+  const inS = (list, f) => list.includes(sectorOf(f));
 
-  // ===================== 手順 =====================
+  // ===================== 手順（資料のとおり） =====================
   const step0 = snapshotStatic();
-
-  // 1. 三角に2回折って折り目
-  beginStep('さんかくに おって ひらこう。2かい やるよ', 'しろい めんを うえに');
   const xAxis = mkLine(0, 0, 1, 0), yAxis = mkLine(0, 0, 0, 1);
-  phase([{ sel: (f, i) => i.c.y < 0, line: xAxis, dir: 'valley', tag: 's1a' }]);
-  phase([{ unfold: 's1a' }], { kind: 'unfold', duration: 0.8, label: 'ひらく' });
-  phase([{ sel: (f, i) => i.c.x > 0, line: yAxis, dir: 'valley', tag: 's1b' }]);
-  phase([{ unfold: 's1b' }], { kind: 'unfold', duration: 0.8, label: 'ひらく' });
+  const diag = mkLine(0, 0, 1, 1);   // まん中の角から ななめ下へ（ふくろを開くときの折り線）
 
-  // 2. 四角に2回折って折り目
-  beginStep('うらがえして しかくに おって ひらこう');
-  phase([{ turnover: true }], { kind: 'turn', duration: 1.2, label: 'うらがえす' });
-  const d1 = mkLine(0, 0, 1, 1), d2 = mkLine(0, 0, 1, -1);
-  phase([{ sel: (f, i) => i.c.y < i.c.x, line: d1, dir: 'valley', tag: 's2a' }]);
-  phase([{ unfold: 's2a' }], { kind: 'unfold', duration: 0.8, label: 'ひらく' });
-  phase([{ sel: (f, i) => i.c.y < -i.c.x, line: d2, dir: 'valley', tag: 's2b' }]);
-  phase([{ unfold: 's2b' }], { kind: 'unfold', duration: 0.8, label: 'ひらく' });
+  // 1. 上と下の角を合わせて三角形に
+  beginStep('うえと したの かどを あわせて さんかくに', 'しろい めんを うえに');
+  phase([{ sel: (f, i) => i.c.y > 0, line: xAxis, dir: 'valley' }]);
 
-  // 3. 正方基本形
-  beginStep('うらがえして おりめで しかくに たたもう');
-  phase([{ turnover: true }], { kind: 'turn', duration: 1.2, label: 'うらがえす' });
-  phaseCollapse();
-  // ひれのように立った4まいを、2まいずつ左右に重ねる
-  const finAng = [-45, -45, 45, 45, -45, -45, 45, 45];
-  faces.forEach(f => { f.M0 = f.M.clone(); f.layer0 = f.layer; f.chain = []; });
-  {
-    const zAxis = { p: new V3(0, 0, 0), d: new V3(0, 0, 1) };
-    faces.forEach(f => moveFaces([f], zAxis, finAng[sectorOf(f)] * DEG));
-    const lay = { 5: 1.5, 6: 1.5, 7: 0.5, 4: 0.5, 0: -0.5, 3: -0.5, 1: -1.5, 2: -1.5 };
-    faces.forEach(f => { f.layer = lay[sectorOf(f)]; });
-    // ねかせる（たてに立っている形を、こちらに向ける）
-    const xA = { p: new V3(0, 0, 0), d: new V3(1, 0, 0) };
-    faces.forEach(f => moveFaces([f], xA, -90 * DEG));
-    // この2つの動きは 3Dなので、重なりの高さは最後だけ計算する
-    const R1 = flatRenders(faces, f => f.M, f => f.layer);
-    const rec = {
-      kind: 'flatten', label: '', duration: 1.4, guides: [],
-      faces: faces.map((f, i) => {
-        const start = f.M0.clone();
-        const endByChain = chainEnd(f, start);
-        const c = centroidOf(worldPts(f, new M4()));
-        const corr = c.clone().applyMatrix4(R1[i]).sub(c.clone().applyMatrix4(endByChain));
-        return { poly: f.poly.map(p => p.slice()), chain: f.chain.slice(), start, corr };
-      }),
-    };
-    cur.phases.push(rec);
+  // 2. さらに横半分に
+  beginStep('さらに よこはんぶんに おろう');
+  phase([{ sel: (f, i) => i.c.x > 0, line: yAxis, dir: 'valley' }]);
+
+  // ふくろを開いて正方形にたたむ（3 と 5 で同じ動き）
+  //   upper: 上の2まいの 三角の上がわ → ななめの線で下へ
+  //   lower: いちばん上の1まい → たての線で右へ開く（色の面が おもてに出る）
+  function squash(upper, lower, layers) {
+    phase([
+      { split: () => true, sel: (f) => inS(upper, f), line: diag, dir: 'valley', layer: 'keep' },
+      { sel: (f) => inS(lower, f), line: yAxis, dir: 'valley', layer: 'keep' },
+    ], { duration: 1.8, label: 'ひらいて たたむ', setLayers: f => layers[sectorOf(f)] });
   }
 
-  // 4〜6 をまとめた関数（7 で うらも同じようにするため）
+  // 3. ふくろを開いて正方形に
+  beginStep('ふくろを ひらいて しかくに たたもう');
+  squash([7, 0], [6, 7], { 0: 3, 1: 2, 2: 1, 3: 1, 4: 0, 5: 0, 6: 2, 7: 3 });
+
+  // 4. 裏返して、上の1枚を左に
+  beginStep('うらがえして、うえの 1まいを ひだりへ');
+  phase([{ turnover: true, x: 0 }], { kind: 'turn', duration: 1.2, label: 'うらがえす' });
+  phase([{ sel: (f, i) => i.c.x > 0 && inS([2, 3, 4, 5], f), line: yAxis, dir: 'valley' }]);
+
+  // 5. 3と同じように
+  beginStep('3と おなじように ひらいて たたもう');
+  squash([3, 4], [2, 3], { 3: 1.5, 4: 1.5, 2: 0.5, 5: 0.5, 1: -0.5, 6: -0.5, 0: -1.5, 7: -1.5 });
+
+  // 6〜7 をまとめた関数（8 で うらも同じようにするため）
   const kiteR = lineAt(B[0], B[1], 67.5), kiteL = lineAt(B[0], B[1], 112.5);
   const hLine = mkLine(0, yh, 1, 0);
-  function kites(front, sideG, sfx) {
+  function kiteCreases(front, sideG, sfx) {
     const grp = f => inG([front, sideG], f);
-    phase([{ split: grp, sel: (f, i) => grp(f) && side(kiteR, i.c) < 0, line: kiteR, dir: 'valley', tag: 'k4R' + sfx }]);
-    phase([{ split: grp, sel: (f, i) => grp(f) && side(kiteL, i.c) > 0, line: kiteL, dir: 'valley', tag: 'k4L' + sfx }]);
+    phase([{ split: grp, sel: (f, i) => grp(f) && side(kiteR, i.c) < 0, line: kiteR, dir: 'valley', tag: 'k6R' + sfx }]);
+    phase([{ split: grp, sel: (f, i) => grp(f) && side(kiteL, i.c) > 0, line: kiteL, dir: 'valley', tag: 'k6L' + sfx }]);
+    phase([{ unfold: 'k6R' + sfx }, { unfold: 'k6L' + sfx }], { kind: 'unfold', duration: 0.8, label: 'もどす' });
   }
-  function topFold(front, sideG, sfx) {
-    const grp = f => inG([front, sideG], f);
-    phase([{ split: grp, sel: (f, i) => grp(f) && i.c.y > yh, line: hLine, dir: 'valley', tag: 'k5' + sfx }]);
-  }
-  function petal(front, sideG, sfx) {
-    phase([{ unfold: 'k5' + sfx }], { kind: 'unfold', duration: 0.8, label: 'もどす' });
-    phase([{ unfold: 'k4R' + sfx }, { unfold: 'k4L' + sfx }], { kind: 'unfold', duration: 0.8, label: 'もどす' });
+  function topAndPetal(front, sideG, sfx) {
+    // 上の三角は 重なっている紙ごと折る（反対がわで 先に もちあげた部分は 折り線の上で つながっているので そのまま）
+    const notPetal = f => !f.tags.includes('petal');
+    phase([{ split: notPetal, sel: (f, i) => notPetal(f) && i.c.y > yh, line: hLine, dir: 'valley', tag: 'k7' + sfx }]);
+    phase([{ unfold: 'k7' + sfx }], { kind: 'unfold', duration: 0.8, label: 'もどす' });
     const fg = f => inG([front], f), sg = f => inG([sideG], f);
-    // おもての紙は 谷折りで内がわへ、横の紙（足になる所）は 山折りで うしろの すき間へ入る
-    const tuck = f => f.layer / 2;
+    // おもての紙の左右は 内がわへ入りながら 上へ（まん中に 切れ目が できる）。横の紙（足になる所）は 手前へ折れる
+    const tuck = f => f.layer - 0.25;
     phase([
-      { split: fg, sel: (f, i) => fg(f) && side(kiteR, i.c) < 0, line: kiteR, dir: 'valley', guide: false },
-      { split: fg, sel: (f, i) => fg(f) && side(kiteL, i.c) > 0, line: kiteL, dir: 'valley', guide: false },
-      { split: sg, sel: (f, i) => sg(f) && side(kiteR, i.c) < 0, line: kiteR, dir: 'mountain', layer: tuck, guide: false },
-      { split: sg, sel: (f, i) => sg(f) && side(kiteL, i.c) > 0, line: kiteL, dir: 'mountain', layer: tuck, guide: false },
-      { split: f => inG([front], f), sel: (f, i) => inG([front], f) && i.c.y < yh, line: hLine, dir: 'valley' },
-    ], { duration: 1.8, label: 'もちあげる' });
+      { split: fg, sel: (f, i) => fg(f) && side(kiteR, i.c) < 0, line: kiteR, dir: 'mountain', layer: tuck, guide: false },
+      { split: fg, sel: (f, i) => fg(f) && side(kiteL, i.c) > 0, line: kiteL, dir: 'mountain', layer: tuck, guide: false },
+      { split: sg, sel: (f, i) => sg(f) && side(kiteR, i.c) < 0, line: kiteR, dir: 'valley', guide: false },
+      { split: sg, sel: (f, i) => sg(f) && side(kiteL, i.c) > 0, line: kiteL, dir: 'valley', guide: false },
+      { split: f => inG([front], f), sel: (f, i) => inG([front], f) && i.c.y < yh, line: hLine, dir: 'valley', mark: 'petal' },
+    ], { duration: 1.8, label: 'ひらいて たたむ' });
   }
 
-  // 4.
-  beginStep('したの ふちを まんなかの せんに あわせよう');
-  kites('F', 'Sa', '');
-  // 5.
-  beginStep('うえの さんかくを したへ おろう');
-  topFold('F', 'Sa', '');
-  // 6.
-  beginStep('もどして、かどを うえへ もちあげよう');
-  petal('F', 'Sa', '');
-  // 7.
-  beginStep('うらがえして、4〜6と おなじように おろう');
+  // 6. まん中の折りすじに合わせて折りすじをつけて戻す
+  beginStep('まんなかに あわせて おりすじを つけよう');
+  kiteCreases('F', 'Sa', '');
+  // 7. 上の三角も折りすじをつけて戻し、開いてたたむ
+  beginStep('おりすじを つけて、ひらいて たたもう');
+  topAndPetal('F', 'Sa', '');
+  // 8. 反対側も同じように
+  beginStep('うらがえして、6と 7を おなじように');
   phase([{ turnover: true }], { kind: 'turn', duration: 1.2, label: 'うらがえす' });
-  kites('K', 'Sb', 'b');
-  topFold('K', 'Sb', 'b');
-  petal('K', 'Sb', 'b');
+  kiteCreases('K', 'Sb', 'b');
+  topAndPetal('K', 'Sb', 'b');
 
-  // 8. 細く折って、首としっぽ
-  beginStep('ほそく おって、くびと しっぽを あげよう');
+  // 9・10. まん中に合わせて細く折る（おもて → うら）
   const narR = lineAt(B[0], B[1], 90 - 11.25), narL = lineAt(B[0], B[1], 90 + 11.25);
   const low = i => i.c.y < yh;
-  phase([
-    { split: (f, i) => low(i) && i.layer > 0 && i.c.x > 0, sel: (f, i) => low(i) && i.layer > 0 && i.c.x > 0 && side(narR, i.c) < 0, line: narR, dir: 'valley' },
-    { split: (f, i) => low(i) && i.layer < 0 && i.c.x > 0, sel: (f, i) => low(i) && i.layer < 0 && i.c.x > 0 && side(narR, i.c) < 0, line: narR, dir: 'mountain', guide: false },
-    { split: (f, i) => low(i) && i.layer > 0 && i.c.x < 0, sel: (f, i) => low(i) && i.layer > 0 && i.c.x < 0 && side(narL, i.c) > 0, line: narL, dir: 'valley' },
-    { split: (f, i) => low(i) && i.layer < 0 && i.c.x < 0, sel: (f, i) => low(i) && i.layer < 0 && i.c.x < 0 && side(narL, i.c) > 0, line: narL, dir: 'mountain', guide: false },
-  ], { label: 'ほそく' });
-  const yP = -0.47;
-  const neckL = lineAt(0, yP, -15), tailL = lineAt(0, yP, 195);
+  function narrowFront() {
+    phase([
+      { split: (f, i) => low(i) && i.layer > 0 && i.c.x > 0, sel: (f, i) => low(i) && i.layer > 0 && i.c.x > 0 && side(narR, i.c) < 0, line: narR, dir: 'valley' },
+      { split: (f, i) => low(i) && i.layer > 0 && i.c.x < 0, sel: (f, i) => low(i) && i.layer > 0 && i.c.x < 0 && side(narL, i.c) > 0, line: narL, dir: 'valley' },
+    ], { label: 'ほそく' });
+  }
+  beginStep('まんなかに あわせて ほそく おろう');
+  narrowFront();
+  beginStep('うらがえして、おなじように ほそく');
+  phase([{ turnover: true }], { kind: 'turn', duration: 1.2, label: 'うらがえす' });
+  narrowFront();
+
+  // 11. 下のとがった部分を、左右とも 羽の間へ持ち上げる（中わり折り）
+  beginStep('したの とがりを はねの あいだへ あげよう');
+  const yP = -0.43, nAng = -9; // 首としっぽが ほぼ まっすぐ上に立つ角度
+  const neckL = lineAt(0, yP, nAng), tailL = lineAt(0, yP, 180 - nAng);
   phase([
     { reverse: { split: (f, i) => low(i) && i.c.x > 0, sel: (f, i) => low(i) && i.c.x > 0 && side(neckL, i.c) < 0, line: neckL, mark: 'neck' } },
     { reverse: { split: (f, i) => low(i) && i.c.x < 0, sel: (f, i) => low(i) && i.c.x < 0 && side(tailL, i.c) > 0, line: tailL, mark: 'tail' } },
-  ], { duration: 1.6, label: 'なかわりおり' });
+  ], { duration: 1.8, label: 'なかわりおり' });
 
-  // 9. 頭
-  beginStep('くびの さきを おって、あたまに しよう');
+  // 12. 右の とがった部分の先を折って、頭を右へ引き出す
+  beginStep('みぎの さきを おって、あたまに しよう');
   {
     // 首の形：根もと（中わり折りの線の上）から先っぽ（下の角Bを線で うつした点）まで
     const Pn = (() => { // 中わり折りの線と、細く折った線の交わる点
@@ -650,15 +642,17 @@ function buildOrigami(THREE) {
     const pr = Bv.dot(neckL.d);
     const tip = neckL.p.clone().addScaledVector(neckL.d, 2 * pr).sub(Bv);
     const base = neckL.p.clone().add(Pn).multiplyScalar(0.5);
-    const Qv = base.clone().lerp(tip, 0.76);
-    const headL = lineAt(Qv.x, Qv.y, 22.8);
+    const neckDir = Math.atan2(tip.y - base.y, tip.x - base.x) / DEG;
+    const headDir = -4; // 頭は 右へ ほぼ水平に
+    const Qv = base.clone().lerp(tip, 0.74);
+    const headL = lineAt(Qv.x, Qv.y, (neckDir + headDir) / 2);
     const tipSide = side(headL, tip);
     const isNeck = f => f.tags.includes('neck');
     phase([{ reverse: { split: f => isNeck(f), sel: (f, i) => isNeck(f) && side(headL, i.c) * tipSide > 0, line: headL } }], { duration: 1.4, label: 'なかわりおり' });
   }
 
-  // 10. 羽を広げる
-  beginStep('はねを ひろげたら できあがり！');
+  // 13. 羽を広げて立体的に
+  beginStep('はねを ひろげて かたちを ととのえよう');
   {
     const notNeck = f => !f.tags.includes('neck') && !f.tags.includes('tail');
     const up = i => i.c.y > yh;
@@ -666,6 +660,16 @@ function buildOrigami(THREE) {
       { split: (f, i) => notNeck(f) && i.layer > 0, sel: (f, i) => notNeck(f) && i.layer > 0 && up(i), line: hLine, dir: 'valley', angle: 82 * DEG, layer: 'keep', guide: false },
       { split: (f, i) => notNeck(f) && i.layer < 0, sel: (f, i) => notNeck(f) && i.layer < 0 && up(i), line: hLine, dir: 'mountain', angle: 82 * DEG, layer: 'keep', guide: false },
     ], { keepDepth: true, duration: 1.6, label: 'ひろげる' });
+  }
+
+  // 14. できあがり（形は そのまま）
+  beginStep('できあがり！');
+  {
+    const prev = steps[steps.length - 2].phases.slice(-1)[0];
+    cur.phases.push({
+      kind: 'static', label: '', duration: 0.6, guides: [],
+      faces: prev.faces.map(fr => ({ poly: fr.poly, chain: [], start: faceMatrix(fr, 1), corr: new V3() })),
+    });
   }
 
   // ---------- 動きの途中の行列 ----------
