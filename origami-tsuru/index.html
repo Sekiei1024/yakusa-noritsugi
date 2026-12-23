@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#fff3e2">
+<meta name="description" content="つるの折り方を、3Dのアニメーションで1つずつ見られるアプリ。ネットがなくても使えます。">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="おりがみ3D">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>おりがみ 3D ― つる</title>
 <style>
   :root {
@@ -67,6 +73,7 @@
     background: rgba(255,255,255,0.35);
     box-shadow: inset 0 0 0 2px rgba(160,120,90,0.12);
   }
+  #stage > :not(canvas) { z-index: 1; } /* 文字やボタンは、3Dの画面より手前に */
   #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
   #pill {
     position: absolute; left: 50%; top: 12px; transform: translateX(-50%) scale(0.9);
@@ -120,6 +127,17 @@
     #dots { margin-top: 3px; }
     #dots span { width: 10px; height: 10px; }
   }
+  /* インストールの案内（はじめの画面だけ） */
+  #install {
+    position: absolute; left: 10px; top: 10px; min-height: 60px; padding: 8px 16px; border: none; border-radius: 18px;
+    background: #e9435a; color: #fff; font: 800 16px/1.2 inherit; font-family: inherit; box-shadow: 0 4px 0 #b42c40;
+  }
+  #install[hidden], body:not(.start) #install, #installHelp[hidden] { display: none; }
+  #installHelp { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(61,47,37,0.5); padding: 16px; }
+  #installHelp > div { background: #fff; border-radius: 22px; padding: 18px 24px; max-width: 440px; max-height: 100%; overflow: auto; }
+  #installHelp h2 { margin: 0 0 6px; font-size: 20px; }
+  #installHelp ol { margin: 0 0 12px; padding-left: 1.4em; font-size: 16px; line-height: 1.7; }
+  #installClose { min-height: 60px; width: 100%; border: none; border-radius: 18px; background: var(--go); color: #fff; font-family: inherit; font-size: 20px; font-weight: 800; }
   #rotateHint {
     display: none; position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
     background: rgba(255,255,255,0.9); padding: 6px 14px; border-radius: 12px; font-size: 14px; white-space: nowrap;
@@ -143,6 +161,7 @@
 
   <div id="stage">
     <div id="pill"></div>
+    <button id="install" hidden>アプリを<br>いれる</button>
     <div id="done">できあがり！</div>
     <div id="legend">
       <span><svg width="44" height="8"><line x1="2" y1="4" x2="42" y2="4" stroke="#1f6fff" stroke-width="5" stroke-dasharray="9 6"/></svg>たにおり</span>
@@ -166,6 +185,18 @@
     <span class="lbl">つぎへ</span>
     <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
   </button>
+
+  <div id="installHelp" hidden>
+    <div>
+      <h2>ホーム画面に追加する方法</h2>
+      <ol>
+        <li>ブラウザの共有ボタン（四角から上矢印のマーク）を押す</li>
+        <li>「ホーム画面に追加」を選ぶ</li>
+        <li>右上の「追加」を押す</li>
+      </ol>
+      <button id="installClose">とじる</button>
+    </div>
+  </div>
 
 <!-- Three.js r149 (MIT License, Copyright 2010-2023 Three.js Authors) をこのファイルの中に入れています -->
 <script>
@@ -977,6 +1008,7 @@ if (typeof module !== 'undefined') module.exports = { buildOrigami };
     legend.classList.toggle('show', timeline.some(x => x.phase.guides.length));
   }
   function updateTexts() {
+    document.body.classList.toggle('start', stepIdx === 0);
     if (stepIdx === 0) {
       capNum.textContent = '★';
       capText.textContent = WORK.start.text;
@@ -1092,6 +1124,29 @@ if (typeof module !== 'undefined') module.exports = { buildOrigami };
 
   // テスト用（画面には関係なし）
   window.__origami = { pause: () => { frozen = true; }, goStep, finish: () => { if (!timeline.length) return; tlIdx = timeline.length - 1; enterItem(); tlTime = 1e9; }, seek: (i, t) => { tlIdx = i; tlTime = t; enterItem(); }, get timeline() { return timeline; } };
+})();
+
+</script>
+<script>
+// ===== アプリとしてインストールするための部分（Webで開いたときだけ働く） =====
+(function () {
+  'use strict';
+  if (!/^https?:$/.test(location.protocol)) return; // ファイルを直接開いたときは何もしない
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+
+  const btn = document.getElementById('install'), help = document.getElementById('installHelp');
+  const isApp = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  if (isApp) return;
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let promptEvent = null;
+  if (isIOS) btn.hidden = false;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); promptEvent = e; btn.hidden = false; });
+  window.addEventListener('appinstalled', () => { btn.hidden = true; });
+  btn.addEventListener('click', () => {
+    if (promptEvent) { promptEvent.prompt(); promptEvent = null; btn.hidden = true; }
+    else help.hidden = false;
+  });
+  document.getElementById('installClose').addEventListener('click', () => { help.hidden = true; });
 })();
 
 </script>
